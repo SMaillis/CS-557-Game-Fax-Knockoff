@@ -21,6 +21,9 @@ python manage.py seed_data          # only runs if the database is empty
 python manage.py seed_data --flush  # wipe the site's tables and reseed
 ```
 
+Log in with any user from `ActivityAnswersSite/fixtures_data/users.csv`, e.g. username `HoganSonny`, password `oganS`.
+Passwords are stored hashed. The first 3 users in the file are admins.
+
 ## Running tests
 ```
 python manage.py test ActivityAnswersSite

@@ -5,10 +5,11 @@
 {% block content %}
     <h1>Login</h1>
 
-    <section>
-        <h2>Login Form</h2>
-        <p>Username or email will go here.</p>
-        <p>Password will go here.</p>
-        <p>Login button will go here.</p>
-    </section>
+    <form method="post" action="{% url 'login' %}">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {{ form.as_p }}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit">Log in</button>
+    </form>
 {% endblock %}

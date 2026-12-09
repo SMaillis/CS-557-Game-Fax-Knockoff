@@ -12,8 +12,24 @@
         <a href="{% url 'games' %}">Games</a>
         <a href="{% url 'questions' %}">Questions</a>
         <a href="{% url 'guides' %}">Guides</a>
-        <a href="{% url 'login' %}">Login</a>
+        {% if current_user %}
+            <span>Logged in as {{ current_user.username }}{% if current_user_is_admin %} (admin){% endif %}</span>
+            <form method="post" action="{% url 'logout' %}" style="display:inline">
+                {% csrf_token %}
+                <button type="submit">Log out</button>
+            </form>
+        {% else %}
+            <a href="{% url 'login' %}">Login</a>
+        {% endif %}
     </nav>
+
+    {% if messages %}
+        <ul class="messages">
+        {% for message in messages %}
+            <li>{{ message }}</li>
+        {% endfor %}
+        </ul>
+    {% endif %}
 
     <main>
         {% block content %}{% endblock %}

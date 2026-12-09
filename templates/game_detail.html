@@ -8,10 +8,11 @@
 
     <section>
         <h2>Questions ({{ questions|length }})</h2>
+        <p><a href="{% url 'ask_question' %}?game={{ game.game_id }}">Ask a question about {{ game.title }}</a></p>
         <ul>
         {% for q in questions %}
             <li>
-                <strong>{{ q.title }}</strong>
+                <a href="{% url 'question_detail' q.question_id %}"><strong>{{ q.title }}</strong></a>
                 [{{ q.status }}] · asked by {{ q.author_id.username }} · {{ q.answer_count }} answer{{ q.answer_count|pluralize }}
                 · {{ q.likes }} likes / {{ q.dislikes }} dislikes
             </li>

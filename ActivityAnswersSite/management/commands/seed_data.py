@@ -7,11 +7,16 @@ import csv
 import random
 from pathlib import Path
 
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from ActivityAnswersSite.models import (Admin, Answer, Comment, Game, Guide, Question,
                                         RegularUser, User)
+
+# Fewer iterations than Django's default so hashing 200 test passwords takes a second, not a minute.
+# check_password() reads the iteration count from the stored hash, so login still works.
+TEST_PASSWORD_ITERATIONS = 10000
 
 USERS_CSV = Path(__file__).resolve().parents[2] / 'fixtures_data' / 'users.csv'
 
@@ -118,10 +123,11 @@ class Command(BaseCommand):
             f'{answers} answers, {comments} comments, {guides} guides.'))
 
     def _load_users(self):
+        hasher = PBKDF2PasswordHasher()
         with open(USERS_CSV, newline='') as f:
             rows = list(csv.DictReader(f, skipinitialspace=True))
         return User.objects.bulk_create([
             User(user_id=int(r['user_id']), username=r['username'], email=r['email'],
-                 password=r['password'])
+                 password=hasher.encode(r['password'], hasher.salt(), TEST_PASSWORD_ITERATIONS))
             for r in rows
         ])

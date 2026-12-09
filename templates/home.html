@@ -20,7 +20,7 @@
         <h2>Recent Questions</h2>
         <ul>
         {% for q in recent_questions %}
-            <li>{{ q.title }} — <a href="{% url 'game_detail' q.game_id.game_id %}">{{ q.game_id.title }}</a></li>
+            <li><a href="{% url 'question_detail' q.question_id %}">{{ q.title }}</a> — <a href="{% url 'game_detail' q.game_id.game_id %}">{{ q.game_id.title }}</a></li>
         {% empty %}
             <li>No questions yet.</li>
         {% endfor %}

@@ -5,8 +5,35 @@
 {% block content %}
     <h1>Questions</h1>
 
-    <section>
-        <h2>Questions</h2>
-        <p>List of questions will go here.</p>
-    </section>
+    <p><a href="{% url 'ask_question' %}">Ask a question</a></p>
+
+    <form method="get" action="{% url 'questions' %}">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search questions">
+        <select name="game">
+            <option value="">All games</option>
+            {% for game in games %}
+                <option value="{{ game.game_id }}" {% if selected_game == game.game_id|stringformat:"d" %}selected{% endif %}>{{ game.title }}</option>
+            {% endfor %}
+        </select>
+        <select name="status">
+            <option value="">Any status</option>
+            <option value="open" {% if selected_status == 'open' %}selected{% endif %}>Open</option>
+            <option value="solved" {% if selected_status == 'solved' %}selected{% endif %}>Solved</option>
+        </select>
+        <button type="submit">Filter</button>
+    </form>
+
+    <ul>
+    {% for q in questions %}
+        <li>
+            <a href="{% url 'question_detail' q.question_id %}"><strong>{{ q.title }}</strong></a>
+            [{{ q.status }}] ·
+            <a href="{% url 'game_detail' q.game_id.game_id %}">{{ q.game_id.title }}</a> ·
+            asked by {{ q.author_id.username }} ·
+            {{ q.answer_count }} answer{{ q.answer_count|pluralize }} · {{ q.views }} views
+        </li>
+    {% empty %}
+        <li>No questions found.</li>
+    {% endfor %}
+    </ul>
 {% endblock %}
