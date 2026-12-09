@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ profile_user.username }}{% endblock %}
+
+{% block content %}
+    <h1>{{ profile_user.username }}{% if is_admin %} <small>(admin)</small>{% endif %}</h1>
+
+    <section class="profile-info">
+        <p>Member since {{ profile_user.created_at|date:"F j, Y" }} ·
+           {{ reputation }} reputation ·
+           {{ questions|length }} question{{ questions|length|pluralize }},
+           {{ answers|length }} answer{{ answers|length|pluralize }},
+           {{ comments|length }} comment{{ comments|length|pluralize }},
+           {{ guides|length }} guide{{ guides|length|pluralize }}</p>
+    </section>
+
+    <section>
+        <h2>Questions ({{ questions|length }})</h2>
+        {% if questions %}
+            <ul>
+            {% for q in questions %}
+                <li>
+                    <a href="{% url 'question_detail' q.pk %}">{{ q.title }}</a>
+                    · {{ q.game_id.title }} · [{{ q.status }}]
+                    · {{ q.answer_count }} answer{{ q.answer_count|pluralize }}
+                    · {{ q.created_at|date:"M j, Y" }}
+                    {% if current_user == profile_user or current_user_is_admin %}
+                        <form method="post" style="display:inline" onsubmit="return confirm('Delete this question and all its answers/comments?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_question">
+                            <input type="hidden" name="question_id" value="{{ q.pk }}">
+                            <button type="submit">Delete</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p>No questions yet.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Answers ({{ answers|length }})</h2>
+        {% if answers %}
+            <ul>
+            {% for a in answers %}
+                <li>
+                    {% if a.is_accepted %}&#10003; {% endif %}
+                    Answer on <a href="{% url 'question_detail' a.question_id.pk %}">{{ a.question_id.title }}</a>
+                    ({{ a.question_id.game_id.title }})
+                    · {{ a.body|truncatechars:100 }}
+                    · {{ a.likes }} likes / {{ a.dislikes }} dislikes
+                    · {{ a.created_at|date:"M j, Y" }}
+                    {% if current_user == profile_user or current_user_is_admin %}
+                        <form method="post" style="display:inline" onsubmit="return confirm('Delete this answer?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_answer">
+                            <input type="hidden" name="answer_id" value="{{ a.pk }}">
+                            <button type="submit">Delete</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p>No answers yet.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Comments ({{ comments|length }})</h2>
+        {% if comments %}
+            <ul>
+            {% for c in comments %}
+                <li>
+                    "{{ c.body }}"
+                    {% if c.answer_id %}
+                        — on an answer to
+                        <a href="{% url 'question_detail' c.answer_id.question_id.pk %}">{{ c.answer_id.question_id.title }}</a>
+                    {% elif c.question_id %}
+                        — on
+                        <a href="{% url 'question_detail' c.question_id.pk %}">{{ c.question_id.title }}</a>
+                    {% endif %}
+                    · {{ c.created_at|date:"M j, Y" }}
+                    {% if current_user == profile_user or current_user_is_admin %}
+                        <form method="post" style="display:inline" onsubmit="return confirm('Delete this comment?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_comment">
+                            <input type="hidden" name="comment_id" value="{{ c.pk }}">
+                            <button type="submit">Delete</button>
+                        </form>
+                    {% endif %}
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p>No comments yet.</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Guides ({{ guides|length }})</h2>
+        {% if guides %}
+            <ul>
+            {% for g in guides %}
+                <li>
+                    {{ g.title }} · {{ g.game_id.title }} · {{ g.views }} views
+                    · {{ g.created_at|date:"M j, Y" }}
+                </li>
+            {% endfor %}
+            </ul>
+        {% else %}
+            <p>No guides yet.</p>
+        {% endif %}
+    </section>
+{% endblock %}

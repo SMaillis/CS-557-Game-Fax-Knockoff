@@ -1,7 +1,108 @@
+from django.contrib.auth.hashers import check_password, make_password
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Answer, Comment, Game, Guide, Question, User
+from .models import Admin, Answer, Comment, Game, Guide, Question, RegularUser, User
+
+
+class PostDeletionTests(TestCase):
+    """Authors can delete their own posts; admins can delete anyone's."""
+
+    def setUp(self):
+        self.game = Game.objects.create(title='Hades', platform='PC', release_year=2020)
+        self.author = User.objects.create(username='author', email='a@example.com',
+                                          password=make_password('authorpw1'))
+        self.stranger = User.objects.create(username='stranger', email='s@example.com',
+                                            password=make_password('strangerpw1'))
+        self.boss = User.objects.create(username='boss', email='b@example.com',
+                                        password=make_password('boss1pw1'))
+        Admin.objects.create(user_id=self.boss, admin_level='superadmin')
+        self.question = Question.objects.create(author_id=self.author, game_id=self.game,
+                                                title='My question', body='body', status='open')
+        self.answer = Answer.objects.create(question_id=self.question, author_id=self.author,
+                                            body='authors answer')
+        self.stranger_answer = Answer.objects.create(question_id=self.question,
+                                                     author_id=self.stranger,
+                                                     body='strangers answer')
+        self.comment = Comment.objects.create(author_id=self.author, question_id=self.question,
+                                              body='my comment')
+
+    def login(self, username, password):
+        self.client.post(reverse('login'), {'username': username, 'password': password})
+
+    def question_url(self):
+        return reverse('question_detail', args=[self.question.pk])
+
+    # --- on the question page ---
+
+    def test_stranger_cannot_delete_anything(self):
+        self.login('stranger', 'strangerpw1')
+        self.client.post(self.question_url(), {'action': 'delete_comment', 'comment_id': self.comment.pk})
+        self.client.post(self.question_url(), {'action': 'delete_answer', 'answer_id': self.answer.pk})
+        self.client.post(self.question_url(), {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertTrue(Question.objects.filter(pk=self.question.pk).exists())
+        self.assertTrue(Answer.objects.filter(pk=self.answer.pk).exists())
+        self.assertTrue(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_stranger_can_delete_own_answer(self):
+        self.login('stranger', 'strangerpw1')
+        self.client.post(self.question_url(), {'action': 'delete_answer',
+                                               'answer_id': self.stranger_answer.pk})
+        self.assertFalse(Answer.objects.filter(pk=self.stranger_answer.pk).exists())
+
+    def test_author_can_delete_own_question_answer_comment(self):
+        self.login('author', 'authorpw1')
+        self.client.post(self.question_url(), {'action': 'delete_comment', 'comment_id': self.comment.pk})
+        self.assertFalse(Comment.objects.filter(pk=self.comment.pk).exists())
+        # author cannot delete the stranger's answer
+        self.client.post(self.question_url(), {'action': 'delete_answer',
+                                               'answer_id': self.stranger_answer.pk})
+        self.assertTrue(Answer.objects.filter(pk=self.stranger_answer.pk).exists())
+        self.client.post(self.question_url(), {'action': 'delete_answer', 'answer_id': self.answer.pk})
+        self.assertFalse(Answer.objects.filter(pk=self.answer.pk).exists())
+        self.client.post(self.question_url(), {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertFalse(Question.objects.exists())
+        self.assertFalse(Answer.objects.exists())  # cascade
+
+    def test_admin_can_delete_anyones_posts(self):
+        self.login('boss', 'boss1pw1')
+        self.client.post(self.question_url(), {'action': 'delete_answer', 'answer_id': self.answer.pk})
+        self.assertFalse(Answer.objects.filter(pk=self.answer.pk).exists())
+        self.client.post(self.question_url(), {'action': 'delete_comment', 'comment_id': self.comment.pk})
+        self.assertFalse(Comment.objects.filter(pk=self.comment.pk).exists())
+        self.client.post(self.question_url(), {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertFalse(Question.objects.exists())
+
+    def test_deleting_requires_login(self):
+        self.client.post(self.question_url(), {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertTrue(Question.objects.exists())
+
+    # --- on the profile page ---
+
+    def test_profile_delete_requires_login(self):
+        response = self.client.post(reverse('profile', args=[self.author.pk]),
+                                    {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertRedirects(response, reverse('login') + f'?next=%2Fusers%2F{self.author.pk}%2F')
+
+    def test_profile_delete_forbidden_for_stranger(self):
+        self.login('stranger', 'strangerpw1')
+        response = self.client.post(reverse('profile', args=[self.author.pk]),
+                                    {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Question.objects.filter(pk=self.question.pk).exists())
+
+    def test_owner_can_delete_from_own_profile(self):
+        self.login('author', 'authorpw1')
+        response = self.client.post(reverse('profile', args=[self.author.pk]),
+                                    {'action': 'delete_comment', 'comment_id': self.comment.pk})
+        self.assertRedirects(response, reverse('profile', args=[self.author.pk]))
+        self.assertFalse(Comment.objects.filter(pk=self.comment.pk).exists())
+
+    def test_admin_can_delete_from_anyones_profile(self):
+        self.login('boss', 'boss1pw1')
+        self.client.post(reverse('profile', args=[self.author.pk]),
+                         {'action': 'delete_question', 'question_id': self.question.pk})
+        self.assertFalse(Question.objects.exists())
 
 
 class GameViewTests(TestCase):
@@ -57,7 +158,9 @@ class QuestionAnswerTests(TestCase):
         bad = self.client.post(reverse('login'), {'username': 'asker', 'password': 'nope'})
         self.assertContains(bad, 'Wrong username or password.')
         self.assertRedirects(self.login(), reverse('home'))
-        self.assertContains(self.client.get(reverse('home')), 'Logged in as asker')
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.context['current_user'], self.user)
+        self.assertContains(response, f'href="{reverse("profile", args=[self.user.pk])}"')
 
     def test_logout(self):
         self.login()
@@ -114,3 +217,200 @@ class QuestionAnswerTests(TestCase):
         response = self.client.post(reverse('login'),
                                     {'username': 'asker', 'password': 'pw123', 'next': 'https://evil.example'})
         self.assertRedirects(response, reverse('home'))
+
+
+class AccountTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(username='asker', email='a@example.com',
+                                        password=make_password('pw123'))
+        self.regular = RegularUser.objects.create(user_id=self.user, reputation=10)
+
+    def signup(self, **overrides):
+        data = {'username': 'newbie', 'email': 'newbie@example.com',
+                'password1': 'password123', 'password2': 'password123'}
+        data.update(overrides)
+        return self.client.post(reverse('signup'), data)
+
+    # --- signup ---
+
+    def test_signup_creates_user_and_logs_in(self):
+        response = self.signup()
+        self.assertRedirects(response, reverse('home'))
+        user = User.objects.get(username='newbie')
+        self.assertTrue(check_password('password123', user.password))
+        self.assertEqual(RegularUser.objects.get(user_id=user).reputation, 0)
+        self.assertEqual(self.client.session['user_id'], user.pk)
+
+    def test_signup_rejects_duplicate_username_and_email(self):
+        response = self.signup(username='asker')
+        self.assertContains(response, 'already taken')
+        response = self.signup(email='a@example.com')
+        self.assertContains(response, 'already exists')
+        response = self.signup(email='A@EXAMPLE.COM')  # case-insensitive match
+        self.assertContains(response, 'already exists')
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_signup_rejects_mismatched_and_short_passwords(self):
+        response = self.signup(password2='different1')
+        self.assertContains(response, 'do not match')
+        response = self.signup(password1='short1', password2='short1')
+        self.assertContains(response, 'at least 8 characters')
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_signup_page_redirects_logged_in_users(self):
+        self.client.post(reverse('login'), {'username': 'asker', 'password': 'pw123'})
+        self.assertRedirects(self.client.get(reverse('signup')), reverse('home'))
+
+    # --- account settings ---
+
+    def test_settings_requires_login(self):
+        self.assertRedirects(self.client.get(reverse('account_settings')),
+                             reverse('login') + '?next=%2Fsettings%2F')
+
+    def test_settings_updates_details(self):
+        self.client.post(reverse('login'), {'username': 'asker', 'password': 'pw123'})
+        response = self.client.post(reverse('account_settings'),
+                                    {'action': 'details', 'username': 'newname', 'email': 'new@example.com'})
+        self.assertRedirects(response, reverse('account_settings'))
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.username, self.user.email), ('newname', 'new@example.com'))
+
+    def test_settings_rejects_taken_username(self):
+        User.objects.create(username='other', email='o@example.com', password='x')
+        self.client.post(reverse('login'), {'username': 'asker', 'password': 'pw123'})
+        response = self.client.post(reverse('account_settings'),
+                                    {'action': 'details', 'username': 'other', 'email': 'a@example.com'})
+        self.assertContains(response, 'already taken')
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.username, 'asker')
+
+    def test_settings_changes_password_only_with_current(self):
+        self.client.post(reverse('login'), {'username': 'asker', 'password': 'pw123'})
+        response = self.client.post(reverse('account_settings'),
+                                    {'action': 'password', 'current_password': 'nope',
+                                     'new_password1': 'newpass123', 'new_password2': 'newpass123'})
+        self.assertContains(response, 'Wrong current password')
+        response = self.client.post(reverse('account_settings'),
+                                    {'action': 'password', 'current_password': 'pw123',
+                                     'new_password1': 'newpass123', 'new_password2': 'newpass123'})
+        self.assertRedirects(response, reverse('account_settings'))
+        self.user.refresh_from_db()
+        self.assertTrue(check_password('newpass123', self.user.password))
+
+    # --- profile ---
+
+    def test_profile_shows_posts_of_every_kind(self):
+        game = Game.objects.create(title='Hades', platform='PC', release_year=2020)
+        question = Question.objects.create(author_id=self.user, game_id=game, title='My question?',
+                                           body='body', status='open')
+        answer = Answer.objects.create(question_id=question, author_id=self.user, body='My answer.')
+        Comment.objects.create(author_id=self.user, question_id=question, body='My comment.')
+        Guide.objects.create(author_id=self.user, game_id=game, title='My guide', body='...')
+
+        response = self.client.get(reverse('profile', args=[self.user.pk]))
+        self.assertEqual(response.status_code, 200)
+        for text in ('asker', 'My question?', 'My answer.', 'My comment.', 'My guide', '10 reputation'):
+            self.assertContains(response, text)
+
+    def test_profile_shows_empty_state(self):
+        response = self.client.get(reverse('profile', args=[self.user.pk]))
+        self.assertContains(response, 'No questions yet')
+        self.assertContains(response, 'No answers yet')
+
+    def test_profile_404_for_missing_user(self):
+        self.assertEqual(self.client.get(reverse('profile', args=[9999])).status_code, 404)
+
+    def test_profile_marks_admins(self):
+        Admin.objects.create(user_id=self.user, admin_level='moderator')
+        response = self.client.get(reverse('profile', args=[self.user.pk]))
+        self.assertContains(response, '(admin)')
+
+
+class AdminToolsTests(TestCase):
+    def setUp(self):
+        self.game = Game.objects.create(title='Hades', platform='PC', release_year=2020)
+        self.admin = User.objects.create(username='boss', email='boss@example.com',
+                                         password=make_password('adminpw1'))
+        Admin.objects.create(user_id=self.admin, admin_level='superadmin')
+        self.member = User.objects.create(username='member', email='m@example.com',
+                                          password=make_password('memberpw1'))
+        self.question = Question.objects.create(author_id=self.member, game_id=self.game,
+                                                title='Bad question', body='spam', status='open')
+
+    def login_admin(self):
+        self.client.post(reverse('login'), {'username': 'boss', 'password': 'adminpw1'})
+
+    # --- access control ---
+
+    def test_admin_tools_requires_login(self):
+        self.assertRedirects(self.client.get(reverse('admin_tools')),
+                             reverse('login') + '?next=%2Fsettings%2Fadmin%2F')
+
+    def test_admin_tools_forbidden_for_non_admin(self):
+        self.client.post(reverse('login'), {'username': 'member', 'password': 'memberpw1'})
+        self.assertEqual(self.client.get(reverse('admin_tools')).status_code, 403)
+        response = self.client.post(reverse('admin_tools'), {'action': 'delete_question',
+                                                             'question_id': self.question.pk})
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Question.objects.filter(pk=self.question.pk).exists())
+
+    def test_settings_page_links_admin_tools_only_for_admins(self):
+        self.client.post(reverse('login'), {'username': 'member', 'password': 'memberpw1'})
+        self.assertNotContains(self.client.get(reverse('account_settings')), reverse('admin_tools'))
+        self.login_admin()
+        self.assertContains(self.client.get(reverse('account_settings')), reverse('admin_tools'))
+
+    # --- moderation ---
+
+    def test_admin_can_set_question_status(self):
+        self.login_admin()
+        response = self.client.post(reverse('admin_tools'),
+                                    {'action': 'set_status', 'question_id': self.question.pk,
+                                     'status': 'solved'})
+        self.assertRedirects(response, reverse('admin_tools'))
+        self.question.refresh_from_db()
+        self.assertEqual(self.question.status, 'solved')
+
+    def test_admin_can_delete_comment_and_answer(self):
+        answer = Answer.objects.create(question_id=self.question, author_id=self.admin, body='helpful')
+        comment = Comment.objects.create(author_id=self.member, question_id=self.question, body='meh')
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'delete_comment', 'comment_id': comment.pk})
+        self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
+        self.client.post(reverse('admin_tools'), {'action': 'delete_answer', 'answer_id': answer.pk})
+        self.assertFalse(Answer.objects.filter(pk=answer.pk).exists())
+
+    def test_admin_deleting_question_removes_its_answers(self):
+        Answer.objects.create(question_id=self.question, author_id=self.member, body='old answer')
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'delete_question',
+                                                  'question_id': self.question.pk})
+        self.assertFalse(Question.objects.exists())
+        self.assertFalse(Answer.objects.exists())
+
+    # --- user management ---
+
+    def test_admin_can_toggle_user_admin(self):
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'toggle_admin', 'user_id': self.member.pk})
+        self.assertTrue(Admin.objects.filter(user_id=self.member).exists())
+        self.client.post(reverse('admin_tools'), {'action': 'toggle_admin', 'user_id': self.member.pk})
+        self.assertFalse(Admin.objects.filter(user_id=self.member).exists())
+
+    def test_admin_cannot_revoke_own_admin(self):
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'toggle_admin', 'user_id': self.admin.pk})
+        self.assertTrue(Admin.objects.filter(user_id=self.admin).exists())
+
+    def test_admin_can_set_reputation(self):
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'set_reputation',
+                                                  'user_id': self.member.pk, 'reputation': '42'})
+        response = self.client.get(reverse('profile', args=[self.member.pk]))
+        self.assertContains(response, '42 reputation')
+
+    def test_negative_reputation_rejected(self):
+        self.login_admin()
+        self.client.post(reverse('admin_tools'), {'action': 'set_reputation',
+                                                  'user_id': self.member.pk, 'reputation': '-5'})
+        self.assertFalse(RegularUser.objects.filter(user_id=self.member).exists())

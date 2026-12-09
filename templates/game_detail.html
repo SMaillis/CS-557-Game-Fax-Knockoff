@@ -13,7 +13,7 @@
         {% for q in questions %}
             <li>
                 <a href="{% url 'question_detail' q.question_id %}"><strong>{{ q.title }}</strong></a>
-                [{{ q.status }}] · asked by {{ q.author_id.username }} · {{ q.answer_count }} answer{{ q.answer_count|pluralize }}
+                [{{ q.status }}] · asked by <a href="{% url 'profile' q.author_id.pk %}">{{ q.author_id.username }}</a> · {{ q.answer_count }} answer{{ q.answer_count|pluralize }}
                 · {{ q.likes }} likes / {{ q.dislikes }} dislikes
             </li>
         {% empty %}
@@ -26,7 +26,7 @@
         <h2>Guides ({{ guides|length }})</h2>
         <ul>
         {% for g in guides %}
-            <li><strong>{{ g.title }}</strong> · by {{ g.author_id.username }} · {{ g.views }} views</li>
+            <li><strong>{{ g.title }}</strong> · by <a href="{% url 'profile' g.author_id.pk %}">{{ g.author_id.username }}</a> · {{ g.views }} views</li>
         {% empty %}
             <li>No guides for this game yet.</li>
         {% endfor %}

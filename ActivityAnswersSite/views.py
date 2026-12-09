@@ -1,13 +1,20 @@
 from django.contrib import messages
-from django.contrib.auth.hashers import check_password
+from django.contrib.auth.hashers import check_password, make_password
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
-from .auth import get_current_user, login_required, login_user, logout_user
-from .forms import AnswerForm, CommentForm, LoginForm, QuestionForm
-from .models import Answer, Comment, Game, Guide, Question, User
+from .auth import get_current_user, is_admin, login_required, login_user, logout_user
+
+
+def can_manage(user, author):
+    """Authors can manage their own posts; admins can manage anyone's."""
+    return user == author or is_admin(user)
+from .forms import (AnswerForm, CommentForm, LoginForm, PasswordChangeForm, QuestionForm,
+                    SettingsForm, SignupForm)
+from .models import Admin, Answer, Comment, Game, Guide, Question, RegularUser, User
 
 
 class Home(View):
@@ -116,6 +123,32 @@ class QuestionDetail(View):
             comment.save()
             messages.success(request, 'Comment posted.')
 
+        elif action == 'delete_question':
+            if not can_manage(user, question.author_id):
+                messages.error(request, 'You can only delete your own questions.')
+            else:
+                question.delete()
+                messages.success(request, 'Question deleted.')
+                return redirect('questions')
+
+        elif action == 'delete_answer':
+            answer = get_object_or_404(Answer, pk=request.POST.get('answer_id'), question_id=question)
+            if not can_manage(user, answer.author_id):
+                messages.error(request, 'You can only delete your own answers.')
+            else:
+                answer.delete()
+                messages.success(request, 'Answer deleted.')
+
+        elif action == 'delete_comment':
+            comment = get_object_or_404(
+                Comment.objects.filter(Q(question_id=question) | Q(answer_id__question_id=question)),
+                pk=request.POST.get('comment_id'))
+            if not can_manage(user, comment.author_id):
+                messages.error(request, 'You can only delete your own comments.')
+            else:
+                comment.delete()
+                messages.success(request, 'Comment deleted.')
+
         return redirect('question_detail', question_id=question.pk)
 
     def _render(self, request, question, answer_form, comment_form):
@@ -184,3 +217,225 @@ class Logout(View):
     def post(self, request):
         logout_user(request)
         return redirect('home')
+
+
+class Signup(View):
+    """Create a new regular user account, then log straight in."""
+
+    def get(self, request):
+        if get_current_user(request):
+            return redirect('home')
+        return render(request, 'signup.html', {'form': SignupForm()})
+
+    def post(self, request):
+        form = SignupForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'signup.html', {'form': form})
+        data = form.cleaned_data
+        user = User.objects.create(
+            username=data['username'],
+            email=data['email'],
+            password=make_password(data['password1']),
+        )
+        RegularUser.objects.create(user_id=user, reputation=0)
+        login_user(request, user)
+        messages.success(request, f'Welcome, {user.username}! Your account is ready.')
+        return redirect('home')
+
+
+class AccountSettings(View):
+    """Update username/email and change password. Username changes don't break
+    sessions because login is keyed on user_id, not username."""
+
+    @login_required
+    def get(self, request):
+        user = get_current_user(request)
+        return render(request, 'settings.html', {
+            'user': user,
+            'settings_form': SettingsForm(user=user),
+            'password_form': PasswordChangeForm(user=user),
+        })
+
+    @login_required
+    def post(self, request):
+        user = get_current_user(request)
+        action = request.POST.get('action')
+
+        if action == 'details':
+            settings_form = SettingsForm(request.POST, user=user)
+            if settings_form.is_valid():
+                user.username = settings_form.cleaned_data['username']
+                user.email = settings_form.cleaned_data['email']
+                user.save()
+                messages.success(request, 'Account details updated.')
+                return redirect('account_settings')
+            return render(request, 'settings.html', {
+                'user': user,
+                'settings_form': settings_form,
+                'password_form': PasswordChangeForm(user=user),
+            })
+
+        elif action == 'password':
+            password_form = PasswordChangeForm(request.POST, user=user)
+            if password_form.is_valid():
+                user.password = make_password(password_form.cleaned_data['new_password1'])
+                user.save()
+                messages.success(request, 'Password changed.')
+                return redirect('account_settings')
+            return render(request, 'settings.html', {
+                'user': user,
+                'settings_form': SettingsForm(user=user),
+                'password_form': password_form,
+            })
+
+        return redirect('account_settings')
+
+
+class AdminTools(View):
+    """Post moderation and user management for admin accounts only.
+    All actions are plain CRUD on existing tables -- no schema changes."""
+
+    @login_required
+    def get(self, request):
+        admin_user = get_current_user(request)
+        if not is_admin(admin_user):
+            raise PermissionDenied
+
+        questions = (Question.objects.select_related('author_id', 'game_id')
+                     .annotate(answer_count=Count('answer'))
+                     .order_by('-created_at')[:50])
+        answers = (Answer.objects.select_related('author_id', 'question_id')
+                   .order_by('-created_at')[:50])
+        comments = (Comment.objects.select_related('author_id', 'question_id', 'answer_id')
+                    .order_by('-created_at')[:50])
+
+        users = []
+        for u in User.objects.order_by('-created_at')[:100]:
+            regular = RegularUser.objects.filter(user_id=u).first()
+            users.append({
+                'user': u,
+                'reputation': regular.reputation if regular else 0,
+                'is_admin': Admin.objects.filter(user_id=u).exists(),
+            })
+
+        return render(request, 'admin_tools.html', {
+            'questions': questions,
+            'answers': answers,
+            'comments': comments,
+            'users': users,
+        })
+
+    @login_required
+    def post(self, request):
+        admin_user = get_current_user(request)
+        if not is_admin(admin_user):
+            raise PermissionDenied
+
+        action = request.POST.get('action')
+
+        if action == 'set_status':
+            question = get_object_or_404(Question, pk=request.POST.get('question_id'))
+            status = request.POST.get('status')
+            if status in ('open', 'solved'):
+                question.status = status
+                question.save()
+                messages.success(request, f'Question marked {status}.')
+
+        elif action == 'delete_question':
+            question = get_object_or_404(Question, pk=request.POST.get('question_id'))
+            question.delete()
+            messages.success(request, 'Question deleted.')
+
+        elif action == 'delete_answer':
+            answer = get_object_or_404(Answer, pk=request.POST.get('answer_id'))
+            answer.delete()
+            messages.success(request, 'Answer deleted.')
+
+        elif action == 'delete_comment':
+            comment = get_object_or_404(Comment, pk=request.POST.get('comment_id'))
+            comment.delete()
+            messages.success(request, 'Comment deleted.')
+
+        elif action == 'toggle_admin':
+            target = get_object_or_404(User, pk=request.POST.get('user_id'))
+            if target == admin_user:
+                messages.error(request, 'You cannot remove your own admin rights.')
+            else:
+                existing = Admin.objects.filter(user_id=target).first()
+                if existing:
+                    existing.delete()
+                    messages.success(request, f'Removed admin rights from {target.username}.')
+                else:
+                    Admin.objects.create(user_id=target, admin_level='moderator')
+                    messages.success(request, f'Granted admin rights to {target.username}.')
+
+        elif action == 'set_reputation':
+            target = get_object_or_404(User, pk=request.POST.get('user_id'))
+            try:
+                reputation = int(request.POST.get('reputation', ''))
+            except ValueError:
+                reputation = -1
+            if reputation < 0:
+                messages.error(request, 'Reputation must be zero or greater.')
+            else:
+                RegularUser.objects.update_or_create(user_id=target, defaults={'reputation': reputation})
+                messages.success(request, f'Set {target.username}\'s reputation to {reputation}.')
+
+        return redirect('admin_tools')
+
+
+class UserProfile(View):
+    """Public profile: account info plus everything the user has posted."""
+
+    @login_required
+    def post(self, request, user_id):
+        """Owners (or admins) can delete posts from the profile page."""
+        current = get_current_user(request)
+        profile_user = get_object_or_404(User, pk=user_id)
+        if current != profile_user and not is_admin(current):
+            raise PermissionDenied
+
+        action = request.POST.get('action')
+        if action == 'delete_question':
+            get_object_or_404(Question, pk=request.POST.get('question_id'),
+                              author_id=profile_user).delete()
+            messages.success(request, 'Question deleted.')
+        elif action == 'delete_answer':
+            get_object_or_404(Answer, pk=request.POST.get('answer_id'),
+                              author_id=profile_user).delete()
+            messages.success(request, 'Answer deleted.')
+        elif action == 'delete_comment':
+            get_object_or_404(Comment, pk=request.POST.get('comment_id'),
+                              author_id=profile_user).delete()
+            messages.success(request, 'Comment deleted.')
+
+        return redirect('profile', user_id=profile_user.pk)
+
+    def get(self, request, user_id):
+        profile_user = get_object_or_404(
+            User.objects.prefetch_related('regularuser_set'), pk=user_id)
+
+        regular = RegularUser.objects.filter(user_id=profile_user).first()
+        questions = (Question.objects.filter(author_id=profile_user)
+                     .select_related('game_id')
+                     .annotate(answer_count=Count('answer'))
+                     .order_by('-created_at'))
+        answers = (Answer.objects.filter(author_id=profile_user)
+                   .select_related('question_id', 'question_id__game_id')
+                   .order_by('-created_at'))
+        comments = (Comment.objects.filter(author_id=profile_user)
+                    .select_related('question_id', 'answer_id')
+                    .order_by('-created_at'))
+        guides = (Guide.objects.filter(author_id=profile_user)
+                  .select_related('game_id')
+                  .order_by('-created_at'))
+
+        return render(request, 'profile.html', {
+            'profile_user': profile_user,
+            'reputation': regular.reputation if regular else 0,
+            'is_admin': is_admin(profile_user),
+            'questions': questions,
+            'answers': answers,
+            'comments': comments,
+            'guides': guides,
+        })
