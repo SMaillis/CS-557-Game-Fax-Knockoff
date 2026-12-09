@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ game.title }}{% endblock %}
+
+{% block content %}
+    <h1>{{ game.title }}</h1>
+    <p>{{ game.platform }} · {{ game.release_year }} · {{ game.views }} views</p>
+
+    <section>
+        <h2>Questions ({{ questions|length }})</h2>
+        <ul>
+        {% for q in questions %}
+            <li>
+                <strong>{{ q.title }}</strong>
+                [{{ q.status }}] · asked by {{ q.author_id.username }} · {{ q.answer_count }} answer{{ q.answer_count|pluralize }}
+                · {{ q.likes }} likes / {{ q.dislikes }} dislikes
+            </li>
+        {% empty %}
+            <li>No questions for this game yet.</li>
+        {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2>Guides ({{ guides|length }})</h2>
+        <ul>
+        {% for g in guides %}
+            <li><strong>{{ g.title }}</strong> · by {{ g.author_id.username }} · {{ g.views }} views</li>
+        {% empty %}
+            <li>No guides for this game yet.</li>
+        {% endfor %}
+        </ul>
+    </section>
+{% endblock %}

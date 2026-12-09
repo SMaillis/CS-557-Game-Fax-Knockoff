@@ -1,26 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Home | Activity Answers</title>
-</head>
-<body>
+{% extends 'base.html' %}
 
+{% block title %}Home{% endblock %}
+
+{% block content %}
     <h1>Home</h1>
-
-    <nav>
-        <a href="{% url 'home' %}">Home</a>
-        <a href="{% url 'games' %}">Games</a>
-        <a href="{% url 'questions' %}">Questions</a>
-        <a href="{% url 'guides' %}">Guides</a>
-        <a href="{% url 'login' %}">Login</a>
-    </nav>
 
     <section>
         <h2>Games</h2>
         <ul>
         {% for game in games %}
-            <li>{{ game.title }} ({{ game.platform }}, {{ game.release_year }})</li>
+            <li><a href="{% url 'game_detail' game.game_id %}">{{ game.title }}</a> ({{ game.platform }}, {{ game.release_year }})</li>
         {% empty %}
             <li>No games yet.</li>
         {% endfor %}
@@ -31,7 +20,7 @@
         <h2>Recent Questions</h2>
         <ul>
         {% for q in recent_questions %}
-            <li>{{ q.title }} — {{ q.game_id.title }}</li>
+            <li>{{ q.title }} — <a href="{% url 'game_detail' q.game_id.game_id %}">{{ q.game_id.title }}</a></li>
         {% empty %}
             <li>No questions yet.</li>
         {% endfor %}
@@ -42,12 +31,10 @@
         <h2>Recent Guides</h2>
         <ul>
         {% for g in recent_guides %}
-            <li>{{ g.title }} — {{ g.game_id.title }}</li>
+            <li>{{ g.title }} — <a href="{% url 'game_detail' g.game_id.game_id %}">{{ g.game_id.title }}</a></li>
         {% empty %}
             <li>No guides yet.</li>
         {% endfor %}
         </ul>
     </section>
-
-</body>
-</html>
+{% endblock %}

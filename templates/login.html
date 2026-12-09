@@ -1,20 +1,9 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Login | Activity Answers</title>
-</head>
-<body>
+{% extends 'base.html' %}
 
+{% block title %}Login{% endblock %}
+
+{% block content %}
     <h1>Login</h1>
-
-    <nav>
-        <a href="home.html">Home</a>
-        <a href="games.html">Games</a>
-        <a href="questions.html">Questions</a>
-        <a href="guides.html">Guides</a>
-        <a href="login.html">Login</a>
-    </nav>
 
     <section>
         <h2>Login Form</h2>
@@ -22,6 +11,4 @@
         <p>Password will go here.</p>
         <p>Login button will go here.</p>
     </section>
-
-</body>
-</html>
+{% endblock %}
