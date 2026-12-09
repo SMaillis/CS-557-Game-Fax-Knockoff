@@ -1,25 +1,37 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Games | Activity Answers</title>
-</head>
-<body>
+{% extends 'base.html' %}
 
+{% block title %}Games{% endblock %}
+
+{% block content %}
     <h1>Games</h1>
 
-    <nav>
-        <a href="home.html">Home</a>
-        <a href="games.html">Games</a>
-        <a href="questions.html">Questions</a>
-        <a href="guides.html">Guides</a>
-        <a href="login.html">Login</a>
-    </nav>
+    <form method="get" action="{% url 'games' %}">
+        <input type="text" name="q" value="{{ query }}" placeholder="Search games">
+        <button type="submit">Search</button>
+    </form>
 
-    <section>
-        <h2>Games</h2>
-        <p>List of games will go here.</p>
-    </section>
-
-</body>
-</html>
+    <table>
+        <thead>
+            <tr>
+                <th>Title</th>
+                <th>Platform</th>
+                <th>Released</th>
+                <th>Questions</th>
+                <th>Guides</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for game in games %}
+            <tr>
+                <td><a href="{% url 'game_detail' game.game_id %}">{{ game.title }}</a></td>
+                <td>{{ game.platform }}</td>
+                <td>{{ game.release_year }}</td>
+                <td>{{ game.question_count }}</td>
+                <td>{{ game.guide_count }}</td>
+            </tr>
+        {% empty %}
+            <tr><td colspan="5">No games found.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}
