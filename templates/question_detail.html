@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ question.title }}{% endblock %}
+
+{% block content %}
+    <h1>{{ question.title }}</h1>
+    <p>
+        [{{ question.status }}] ·
+        <a href="{% url 'game_detail' question.game_id.game_id %}">{{ question.game_id.title }}</a> ·
+        asked by {{ question.author_id.username }} on {{ question.created_at|date:"M j, Y" }} ·
+        {{ question.views }} views · {{ question.likes }} likes / {{ question.dislikes }} dislikes
+    </p>
+    <p>{{ question.body|linebreaksbr }}</p>
+
+    <h3>Comments</h3>
+    <ul>
+    {% for c in question_comments %}
+        <li>{{ c.body }} — {{ c.author_id.username }}</li>
+    {% empty %}
+        <li>No comments.</li>
+    {% endfor %}
+    </ul>
+    {% if current_user %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="comment">
+            {{ comment_form.body }}
+            <button type="submit">Comment</button>
+        </form>
+    {% endif %}
+
+    <h2>{{ answers|length }} Answer{{ answers|length|pluralize }}</h2>
+    {% for a in answers %}
+        <div class="answer">
+            {% if a.is_accepted %}<p><strong>Accepted answer</strong></p>{% endif %}
+            <p>{{ a.body|linebreaksbr }}</p>
+            <p>— {{ a.author_id.username }}, {{ a.created_at|date:"M j, Y" }} · {{ a.likes }} likes / {{ a.dislikes }} dislikes</p>
+            <ul>
+            {% for c in a.comment_set.all %}
+                <li>{{ c.body }} — {{ c.author_id.username }}</li>
+            {% endfor %}
+            </ul>
+            {% if current_user %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="comment">
+                    <input type="hidden" name="answer_id" value="{{ a.answer_id }}">
+                    {{ comment_form.body }}
+                    <button type="submit">Comment</button>
+                </form>
+            {% endif %}
+        </div>
+    {% empty %}
+        <p>No answers yet.</p>
+    {% endfor %}
+
+    <h2>Your Answer</h2>
+    {% if current_user %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="answer">
+            {{ answer_form.as_p }}
+            <button type="submit">Post answer</button>
+        </form>
+    {% else %}
+        <p><a href="{% url 'login' %}?next={{ request.path|urlencode }}">Log in</a> to answer or comment.</p>
+    {% endif %}
+{% endblock %}
