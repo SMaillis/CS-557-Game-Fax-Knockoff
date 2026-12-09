@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Account Settings{% endblock %}
+
+{% block content %}
+    <h1>Account Settings</h1>
+
+    <section>
+        <h2>Account details</h2>
+        <form method="post" action="{% url 'account_settings' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="details">
+            {{ settings_form.non_field_errors }}
+            {{ settings_form.as_p }}
+            <button type="submit">Save details</button>
+        </form>
+        <p><a href="{% url 'profile' user.pk %}">View your profile</a></p>
+        {% if current_user_is_admin %}
+            <p><a href="{% url 'admin_tools' %}">Admin tools</a> (moderation and user management)</p>
+        {% endif %}
+    </section>
+
+    <section>
+        <h2>Change password</h2>
+        <form method="post" action="{% url 'account_settings' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="password">
+            {{ password_form.non_field_errors }}
+            {{ password_form.as_p }}
+            <button type="submit">Change password</button>
+        </form>
+    </section>
+{% endblock %}
