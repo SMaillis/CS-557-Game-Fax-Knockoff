@@ -75,7 +75,21 @@
         {% endfor %}
         </ul>
     </section>
-
+    <section>
+        <h2>Games</h2>
+        <ul>
+            {% for g in games %}
+            <li>{{ g.title }} · {{ g.platform }} · {{ g.release_year }}
+                <form method="post" style="display:inline" onsubmit="return confirm('Delete this game?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_game">
+                    <input type="hidden" name="game_id" value="{{ g.pk }}">
+                    <button type="submit">Delete</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
     <section>
         <h2>Users (latest 100)</h2>
         <ul>

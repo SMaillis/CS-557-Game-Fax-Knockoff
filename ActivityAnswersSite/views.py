@@ -309,6 +309,7 @@ class AdminTools(View):
         comments = (Comment.objects.select_related('author_id', 'question_id', 'answer_id')
                     .order_by('-created_at')[:50])
 
+        games = Game.objects.all().order_by('game_id')
 
         users = []
         for u in User.objects.order_by('-created_at')[:100]:
@@ -323,6 +324,7 @@ class AdminTools(View):
             'questions': questions,
             'answers': answers,
             'comments': comments,
+            'games': games,
             'users': users,
         })
 
@@ -356,6 +358,11 @@ class AdminTools(View):
             comment = get_object_or_404(Comment, pk=request.POST.get('comment_id'))
             comment.delete()
             messages.success(request, 'Comment deleted.')
+
+        elif action == 'delete_game':
+            game = get_object_or_404(Game, pk=request.POST.get('game_id'))
+            game.delete()
+            messages.success(request, 'Game deleted.')
 
         elif action == 'toggle_admin':
             target = get_object_or_404(User, pk=request.POST.get('user_id'))
