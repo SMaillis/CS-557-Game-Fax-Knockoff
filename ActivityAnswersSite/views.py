@@ -8,7 +8,7 @@ from django.views import View
 
 from .auth import get_current_user, login_required, login_user, logout_user, is_admin
 from .forms import (AnswerForm, CommentForm, LoginForm, PasswordChangeForm, QuestionForm,
-                    SettingsForm, SignupForm)
+                    SettingsForm, SignupForm, GameRequestForm)
 from .models import Admin, Answer, Comment, Game, Guide, Question, RegularUser, User
 
 
@@ -309,6 +309,7 @@ class AdminTools(View):
         comments = (Comment.objects.select_related('author_id', 'question_id', 'answer_id')
                     .order_by('-created_at')[:50])
 
+
         users = []
         for u in User.objects.order_by('-created_at')[:100]:
             regular = RegularUser.objects.filter(user_id=u).first()
@@ -440,12 +441,22 @@ class UserProfile(View):
             'guides': guides,
         })
 
-
-class AdminPage(View):
+class GameRequest(View):
     def get(self, request):
-        user = get_current_user(request)
-        if is_admin(user):
-            print("This user is an admin")
-        else:
-            print("This user is not an admin")
-        return render(request, )
+        return render(request, 'request.html', {'form': GameRequestForm()})
+
+    def post(self, request):
+        form = GameRequestForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'request.html', {'form': form})
+        newGame = form.save(commit=False)
+        if Game.objects.filter(title=newGame.title).exists():
+            return render(request, 'request.html', {'form': form,
+                                                    'message': "This game has already been requested"})
+        newGame.save()
+        messages.success(request, 'Game has been added')
+        games = Game.objects.annotate(
+            question_count=Count('question', distinct=True),
+            guide_count=Count('guide', distinct=True),
+        ).order_by('title')
+        return redirect('games')
