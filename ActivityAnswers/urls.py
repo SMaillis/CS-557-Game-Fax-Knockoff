@@ -1,7 +1,13 @@
 from django.contrib import admin
 from django.urls import path
+
 from ActivityAnswersSite.views import (AskQuestion, GameDetail, Games, Guides, Home, Login, Logout,
                                       QuestionDetail, Questions, AdminPage)
+
+from ActivityAnswersSite.views import (AccountSettings, AdminTools, AskQuestion, GameDetail, Games,
+                                      Guides, Home, Login, Logout, QuestionDetail, Questions, Signup,
+                                      UserProfile, AdminPage)
+
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -15,4 +21,8 @@ urlpatterns = [
     path('login/', Login.as_view(), name='login'),
     path('logout/', Logout.as_view(), name='logout'),
     path('admin-page/', AdminPage.as_view(), name='admin_page'),
+    path('signup/', Signup.as_view(), name='signup'),
+    path('settings/', AccountSettings.as_view(), name='account_settings'),
+    path('settings/admin/', AdminTools.as_view(), name='admin_tools'),
+    path('users/<int:user_id>/', UserProfile.as_view(), name='profile'),
 ]

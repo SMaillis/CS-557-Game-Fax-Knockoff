@@ -1,0 +1,117 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Tools{% endblock %}
+
+{% block content %}
+    <h1>Admin Tools</h1>
+    <p><a href="{% url 'account_settings' %}">&laquo; Back to account settings</a></p>
+
+    <section>
+        <h2>Questions (latest 50)</h2>
+        <ul>
+        {% for q in questions %}
+            <li>
+                <a href="{% url 'question_detail' q.pk %}">{{ q.title }}</a>
+                · by <a href="{% url 'profile' q.author_id.pk %}">{{ q.author_id.username }}</a>
+                · {{ q.game_id.title }} · [{{ q.status }}] · {{ q.answer_count }} answers
+                <form method="post" style="display:inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="set_status">
+                    <input type="hidden" name="question_id" value="{{ q.pk }}">
+                    <input type="hidden" name="status" value="{% if q.status == 'open' %}solved{% else %}open{% endif %}">
+                    <button type="submit">Mark {% if q.status == 'open' %}solved{% else %}open{% endif %}</button>
+                </form>
+                <form method="post" style="display:inline"
+                      onsubmit="return confirm('Delete this question and all its answers/comments?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_question">
+                    <input type="hidden" name="question_id" value="{{ q.pk }}">
+                    <button type="submit">Delete</button>
+                </form>
+            </li>
+        {% empty %}
+            <li>No questions.</li>
+        {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2>Answers (latest 50)</h2>
+        <ul>
+        {% for a in answers %}
+            <li>
+                {{ a.body|truncatechars:80 }}
+                · by <a href="{% url 'profile' a.author_id.pk %}">{{ a.author_id.username }}</a>
+                on <a href="{% url 'question_detail' a.question_id.pk %}">{{ a.question_id.title }}</a>
+                <form method="post" style="display:inline" onsubmit="return confirm('Delete this answer?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_answer">
+                    <input type="hidden" name="answer_id" value="{{ a.pk }}">
+                    <button type="submit">Delete</button>
+                </form>
+            </li>
+        {% empty %}
+            <li>No answers.</li>
+        {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2>Comments (latest 50)</h2>
+        <ul>
+        {% for c in comments %}
+            <li>
+                "{{ c.body|truncatechars:80 }}"
+                · by <a href="{% url 'profile' c.author_id.pk %}">{{ c.author_id.username }}</a>
+                <form method="post" style="display:inline" onsubmit="return confirm('Delete this comment?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_comment">
+                    <input type="hidden" name="comment_id" value="{{ c.pk }}">
+                    <button type="submit">Delete</button>
+                </form>
+            </li>
+        {% empty %}
+            <li>No comments.</li>
+        {% endfor %}
+        </ul>
+    </section>
+
+    <section>
+        <h2>Users (latest 100)</h2>
+        <ul>
+        {% for row in users %}
+            <li>
+                <a href="{% url 'profile' row.user.pk %}">{{ row.user.username }}</a>
+                · {{ row.reputation }} reputation{% if row.is_admin %} · <strong>admin</strong>{% endif %}
+                {% if not row.is_admin %}
+                    <form method="post" style="display:inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="toggle_admin">
+                        <input type="hidden" name="user_id" value="{{ row.user.pk }}">
+                        <button type="submit">Grant admin</button>
+                    </form>
+                {% elif row.user.pk != current_user.pk %}
+                    <form method="post" style="display:inline"
+                          onsubmit="return confirm('Remove admin rights from {{ row.user.username }}?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="toggle_admin">
+                        <input type="hidden" name="user_id" value="{{ row.user.pk }}">
+                        <button type="submit">Revoke admin</button>
+                    </form>
+                {% else %}
+                    <em>(you)</em>
+                {% endif %}
+                <form method="post" style="display:inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="set_reputation">
+                    <input type="hidden" name="user_id" value="{{ row.user.pk }}">
+                    <input type="number" name="reputation" value="{{ row.reputation }}" min="0" style="width:5em">
+                    <button type="submit">Set rep</button>
+                </form>
+            </li>
+        {% empty %}
+            <li>No users.</li>
+        {% endfor %}
+        </ul>
+    </section>
+{% endblock %}
