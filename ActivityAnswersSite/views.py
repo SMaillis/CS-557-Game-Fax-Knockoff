@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
-from .auth import get_current_user, login_required, login_user, logout_user
+from .auth import get_current_user, login_required, login_user, logout_user, is_admin
 from .forms import AnswerForm, CommentForm, LoginForm, QuestionForm
 from .models import Answer, Comment, Game, Guide, Question, User
 
@@ -184,3 +184,12 @@ class Logout(View):
     def post(self, request):
         logout_user(request)
         return redirect('home')
+
+class AdminPage(View):
+    def get(self, request):
+        user = get_current_user(request)
+        if is_admin(user):
+            print("This user is an admin")
+        else:
+            print("This user is not an admin")
+        return render(request, )
