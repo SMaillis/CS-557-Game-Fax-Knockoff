@@ -29,7 +29,7 @@
             <a href="{% url 'question_detail' q.question_id %}"><strong>{{ q.title }}</strong></a>
             [{{ q.status }}] ·
             <a href="{% url 'game_detail' q.game_id.game_id %}">{{ q.game_id.title }}</a> ·
-            asked by {{ q.author_id.username }} ·
+            asked by <a href="{% url 'profile' q.author_id.pk %}">{{ q.author_id.username }}</a> ·
             {{ q.answer_count }} answer{{ q.answer_count|pluralize }} · {{ q.views }} views
         </li>
     {% empty %}

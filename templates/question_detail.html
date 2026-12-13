@@ -7,15 +7,33 @@
     <p>
         [{{ question.status }}] ·
         <a href="{% url 'game_detail' question.game_id.game_id %}">{{ question.game_id.title }}</a> ·
-        asked by {{ question.author_id.username }} on {{ question.created_at|date:"M j, Y" }} ·
+        asked by <a href="{% url 'profile' question.author_id.pk %}">{{ question.author_id.username }}</a> on {{ question.created_at|date:"M j, Y" }} ·
         {{ question.views }} views · {{ question.likes }} likes / {{ question.dislikes }} dislikes
     </p>
     <p>{{ question.body|linebreaksbr }}</p>
 
+    {% if current_user == question.author_id or current_user_is_admin %}
+        <form method="post" onsubmit="return confirm('Delete this question and all its answers/comments?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="delete_question">
+            <button type="submit">Delete question</button>
+        </form>
+    {% endif %}
+
     <h3>Comments</h3>
     <ul>
     {% for c in question_comments %}
-        <li>{{ c.body }} — {{ c.author_id.username }}</li>
+        <li>
+            {{ c.body }} — <a href="{% url 'profile' c.author_id.pk %}">{{ c.author_id.username }}</a>
+            {% if current_user == c.author_id or current_user_is_admin %}
+                <form method="post" style="display:inline" onsubmit="return confirm('Delete this comment?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_comment">
+                    <input type="hidden" name="comment_id" value="{{ c.pk }}">
+                    <button type="submit">Delete</button>
+                </form>
+            {% endif %}
+        </li>
     {% empty %}
         <li>No comments.</li>
     {% endfor %}
@@ -34,10 +52,28 @@
         <div class="answer">
             {% if a.is_accepted %}<p><strong>Accepted answer</strong></p>{% endif %}
             <p>{{ a.body|linebreaksbr }}</p>
-            <p>— {{ a.author_id.username }}, {{ a.created_at|date:"M j, Y" }} · {{ a.likes }} likes / {{ a.dislikes }} dislikes</p>
+            <p>— <a href="{% url 'profile' a.author_id.pk %}">{{ a.author_id.username }}</a>, {{ a.created_at|date:"M j, Y" }} · {{ a.likes }} likes / {{ a.dislikes }} dislikes</p>
+            {% if current_user == a.author_id or current_user_is_admin %}
+                <form method="post" style="display:inline" onsubmit="return confirm('Delete this answer?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_answer">
+                    <input type="hidden" name="answer_id" value="{{ a.pk }}">
+                    <button type="submit">Delete answer</button>
+                </form>
+            {% endif %}
             <ul>
             {% for c in a.comment_set.all %}
-                <li>{{ c.body }} — {{ c.author_id.username }}</li>
+                <li>
+                    {{ c.body }} — <a href="{% url 'profile' c.author_id.pk %}">{{ c.author_id.username }}</a>
+                    {% if current_user == c.author_id or current_user_is_admin %}
+                        <form method="post" style="display:inline" onsubmit="return confirm('Delete this comment?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_comment">
+                            <input type="hidden" name="comment_id" value="{{ c.pk }}">
+                            <button type="submit">Delete</button>
+                        </form>
+                    {% endif %}
+                </li>
             {% endfor %}
             </ul>
             {% if current_user %}

@@ -13,13 +13,16 @@
         <a href="{% url 'questions' %}">Questions</a>
         <a href="{% url 'guides' %}">Guides</a>
         {% if current_user %}
-            <span>Logged in as {{ current_user.username }}{% if current_user_is_admin %} (admin){% endif %}</span>
+            <span>Logged in as
+                <a href="{% url 'profile' current_user.pk %}">{{ current_user.username }}</a>{% if current_user_is_admin %} (admin){% endif %}</span>
+            <a href="{% url 'account_settings' %}">Settings</a>
             <form method="post" action="{% url 'logout' %}" style="display:inline">
                 {% csrf_token %}
                 <button type="submit">Log out</button>
             </form>
         {% else %}
             <a href="{% url 'login' %}">Login</a>
+            <a href="{% url 'signup' %}">Sign up</a>
         {% endif %}
     </nav>
 
