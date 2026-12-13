@@ -16,6 +16,7 @@
             <span>Logged in as
                 <a href="{% url 'profile' current_user.pk %}">{{ current_user.username }}</a>{% if current_user_is_admin %} (admin){% endif %}</span>
             <a href="{% url 'account_settings' %}">Settings</a>
+
             <form method="post" action="{% url 'logout' %}" style="display:inline">
                 {% csrf_token %}
                 <button type="submit">Log out</button>

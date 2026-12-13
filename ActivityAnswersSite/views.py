@@ -6,16 +6,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
-from .auth import get_current_user, is_admin, login_required, login_user, logout_user
+from .auth import get_current_user, login_required, login_user, logout_user, is_admin
+from .forms import (AnswerForm, CommentForm, LoginForm, PasswordChangeForm, QuestionForm,
+                    SettingsForm, SignupForm, GameRequestForm)
+from .models import Admin, Answer, Comment, Game, Guide, Question, RegularUser, User
 
 
 def can_manage(user, author):
     """Authors can manage their own posts; admins can manage anyone's."""
     return user == author or is_admin(user)
-from .forms import (AnswerForm, CommentForm, LoginForm, PasswordChangeForm, QuestionForm,
-                    SettingsForm, SignupForm)
-from .models import Admin, Answer, Comment, Game, Guide, Question, RegularUser, User
-
 
 class Home(View):
     def get(self, request):
@@ -219,6 +218,7 @@ class Logout(View):
         return redirect('home')
 
 
+
 class Signup(View):
     """Create a new regular user account, then log straight in."""
 
@@ -309,6 +309,8 @@ class AdminTools(View):
         comments = (Comment.objects.select_related('author_id', 'question_id', 'answer_id')
                     .order_by('-created_at')[:50])
 
+        games = Game.objects.all().order_by('game_id')
+
         users = []
         for u in User.objects.order_by('-created_at')[:100]:
             regular = RegularUser.objects.filter(user_id=u).first()
@@ -322,6 +324,7 @@ class AdminTools(View):
             'questions': questions,
             'answers': answers,
             'comments': comments,
+            'games': games,
             'users': users,
         })
 
@@ -355,6 +358,11 @@ class AdminTools(View):
             comment = get_object_or_404(Comment, pk=request.POST.get('comment_id'))
             comment.delete()
             messages.success(request, 'Comment deleted.')
+
+        elif action == 'delete_game':
+            game = get_object_or_404(Game, pk=request.POST.get('game_id'))
+            game.delete()
+            messages.success(request, 'Game deleted.')
 
         elif action == 'toggle_admin':
             target = get_object_or_404(User, pk=request.POST.get('user_id'))
@@ -439,3 +447,23 @@ class UserProfile(View):
             'comments': comments,
             'guides': guides,
         })
+
+class GameRequest(View):
+    def get(self, request):
+        return render(request, 'request.html', {'form': GameRequestForm()})
+
+    def post(self, request):
+        form = GameRequestForm(request.POST)
+        if not form.is_valid():
+            return render(request, 'request.html', {'form': form})
+        newGame = form.save(commit=False)
+        if Game.objects.filter(title=newGame.title).exists():
+            return render(request, 'request.html', {'form': form,
+                                                    'message': "This game has already been requested"})
+        newGame.save()
+        messages.success(request, 'Game has been added')
+        games = Game.objects.annotate(
+            question_count=Count('question', distinct=True),
+            guide_count=Count('guide', distinct=True),
+        ).order_by('title')
+        return redirect('games')

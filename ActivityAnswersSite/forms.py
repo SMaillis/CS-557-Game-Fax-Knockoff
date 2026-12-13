@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Answer, Comment, Question, User
+from .models import Answer, Comment, Question, User, Game
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -122,3 +122,13 @@ class PasswordChangeForm(forms.Form):
         if password and len(password) < MIN_PASSWORD_LENGTH:
             raise forms.ValidationError(f'Password must be at least {MIN_PASSWORD_LENGTH} characters long.')
         return password
+
+class GameRequestForm(forms.ModelForm):
+    class Meta:
+        model = Game
+        fields = ['title', 'platform', 'release_year']
+        widgets = {
+            'title': forms.TextInput(attrs={'maxlength': 50}),
+            'platform': forms.TextInput(attrs={'maxlength': 50}),
+            'release_year': forms.NumberInput(attrs={'maxlength': 4}),
+        }
