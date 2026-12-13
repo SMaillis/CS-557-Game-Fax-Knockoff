@@ -12,6 +12,15 @@
     </p>
     <p>{{ question.body|linebreaksbr }}</p>
 
+    {% if current_user and current_user != question.author_id %}
+        <form method="post" style="display:inline">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="vote">
+            <button type="submit" name="value" value="like">{% if question_vote == 'like' %}Liked{% else %}Like{% endif %}</button>
+            <button type="submit" name="value" value="dislike">{% if question_vote == 'dislike' %}Disliked{% else %}Dislike{% endif %}</button>
+        </form>
+    {% endif %}
+
     {% if current_user == question.author_id or current_user_is_admin %}
         <form method="post" onsubmit="return confirm('Delete this question and all its answers/comments?');">
             {% csrf_token %}
@@ -53,6 +62,23 @@
             {% if a.is_accepted %}<p><strong>Accepted answer</strong></p>{% endif %}
             <p>{{ a.body|linebreaksbr }}</p>
             <p>— <a href="{% url 'profile' a.author_id.pk %}">{{ a.author_id.username }}</a>, {{ a.created_at|date:"M j, Y" }} · {{ a.likes }} likes / {{ a.dislikes }} dislikes</p>
+            {% if current_user and current_user != a.author_id %}
+                <form method="post" style="display:inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="vote">
+                    <input type="hidden" name="answer_id" value="{{ a.pk }}">
+                    <button type="submit" name="value" value="like">{% if a.my_vote == 'like' %}Liked{% else %}Like{% endif %}</button>
+                    <button type="submit" name="value" value="dislike">{% if a.my_vote == 'dislike' %}Disliked{% else %}Dislike{% endif %}</button>
+                </form>
+            {% endif %}
+            {% if can_accept %}
+                <form method="post" style="display:inline">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="accept_answer">
+                    <input type="hidden" name="answer_id" value="{{ a.pk }}">
+                    <button type="submit">{% if a.is_accepted %}Unaccept{% else %}Accept answer{% endif %}</button>
+                </form>
+            {% endif %}
             {% if current_user == a.author_id or current_user_is_admin %}
                 <form method="post" style="display:inline" onsubmit="return confirm('Delete this answer?');">
                     {% csrf_token %}
