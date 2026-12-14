@@ -191,7 +191,22 @@ class AskQuestion(View):
 
 class Guides(View):
     def get(self, request):
-        return render(request, 'guides.html')
+        query = request.GET.get('q', '').strip()
+        game_id = request.GET.get('game', '')
+    
+        guides = Guide.objects.select_related('game_id', 'author_id').order_by('-created_at')
+
+        if query:
+            guides = guides.filter(Q(title__icontains=query) | Q(body__icontains=query))
+
+        if game_id.isdigit():
+            guides = guides.filter(game_id=int(game_id))
+        return render(request, 'guides.html', {
+            'guides': guides, 
+            'query': query, 
+            'games': Game.objects.order_by('title'), 
+            'selected_game': game_id,
+        })
 
 
 class Login(View):
