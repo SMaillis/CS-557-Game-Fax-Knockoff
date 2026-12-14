@@ -34,5 +34,7 @@
         {% endfor %}
         </tbody>
     </table>
-    <button><a href="request" id="gameRequestRedirectButton">Request a Game</a></button>
+    <form method="get" action="{% url 'game_request' %}">
+        <button type="submit" id="gameRequestRedirectButton">Request a Game</button>
+    </form>
 {% endblock %}

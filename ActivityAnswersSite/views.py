@@ -16,6 +16,31 @@ def can_manage(user, author):
     """Authors can manage their own posts; admins can manage anyone's."""
     return user == author or is_admin(user)
 
+
+VOTES_SESSION_KEY = 'votes'
+
+
+def apply_vote(request, post, kind, value):
+    """Like/dislike a question or answer. Voting the same way again removes the vote,
+    voting the other way switches it. The schema only stores counts, so each user's
+    votes are remembered in their session to stop repeat voting."""
+    votes = request.session.get(VOTES_SESSION_KEY, {})
+    key = f'{kind}:{post.pk}'
+    previous = votes.get(key)
+    model = type(post)
+
+    changes = {}
+    if previous == value:
+        changes[f'{value}s'] = F(f'{value}s') - 1
+        del votes[key]
+    else:
+        changes[f'{value}s'] = F(f'{value}s') + 1
+        if previous:
+            changes[f'{previous}s'] = F(f'{previous}s') - 1
+        votes[key] = value
+    model.objects.filter(pk=post.pk).update(**changes)
+    request.session[VOTES_SESSION_KEY] = votes
+
 class Home(View):
     def get(self, request):
         context = {
@@ -148,6 +173,39 @@ class QuestionDetail(View):
                 comment.delete()
                 messages.success(request, 'Comment deleted.')
 
+        elif action == 'accept_answer':
+            answer = get_object_or_404(Answer, pk=request.POST.get('answer_id'), question_id=question)
+            if not can_manage(user, question.author_id):
+                messages.error(request, 'Only the person who asked or an admin can accept an answer.')
+            elif answer.is_accepted:
+                answer.is_accepted = False
+                answer.save(update_fields=['is_accepted'])
+                question.status = 'open'
+                question.save(update_fields=['status'])
+                messages.success(request, 'Answer unaccepted. Question reopened.')
+            else:
+                Answer.objects.filter(question_id=question).update(is_accepted=False)
+                answer.is_accepted = True
+                answer.save(update_fields=['is_accepted'])
+                question.status = 'solved'
+                question.save(update_fields=['status'])
+                messages.success(request, 'Answer accepted. Question marked solved.')
+
+        elif action == 'vote':
+            value = request.POST.get('value')
+            if value not in ('like', 'dislike'):
+                messages.error(request, 'Invalid vote.')
+            else:
+                if request.POST.get('answer_id'):
+                    post = get_object_or_404(Answer, pk=request.POST.get('answer_id'), question_id=question)
+                    kind = 'answer'
+                else:
+                    post, kind = question, 'question'
+                if post.author_id == user:
+                    messages.error(request, "You can't vote on your own post.")
+                else:
+                    apply_vote(request, post, kind, value)
+
         return redirect('question_detail', question_id=question.pk)
 
     def _render(self, request, question, answer_form, comment_form):
@@ -157,8 +215,15 @@ class QuestionDetail(View):
                    .order_by('-is_accepted', '-likes', 'created_at'))
         question_comments = (Comment.objects.filter(question_id=question, answer_id__isnull=True)
                              .select_related('author_id').order_by('created_at'))
+        votes = request.session.get(VOTES_SESSION_KEY, {})
+        answers = list(answers)
+        for a in answers:
+            a.my_vote = votes.get(f'answer:{a.pk}')
+        user = get_current_user(request)
         return render(request, 'question_detail.html', {
             'question': question,
+            'question_vote': votes.get(f'question:{question.pk}'),
+            'can_accept': can_manage(user, question.author_id) if user else False,
             'answers': answers,
             'question_comments': question_comments,
             'answer_form': answer_form,

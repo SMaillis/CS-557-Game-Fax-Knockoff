@@ -414,3 +414,130 @@ class AdminToolsTests(TestCase):
         self.client.post(reverse('admin_tools'), {'action': 'set_reputation',
                                                   'user_id': self.member.pk, 'reputation': '-5'})
         self.assertFalse(RegularUser.objects.filter(user_id=self.member).exists())
+
+
+class AcceptAndVoteTests(TestCase):
+    def setUp(self):
+        self.asker = User.objects.create(username='asker', email='a@example.com', password=make_password('pw123'))
+        self.helper = User.objects.create(username='helper', email='h@example.com', password=make_password('pw123'))
+        self.other = User.objects.create(username='other', email='o@example.com', password=make_password('pw123'))
+        self.admin = User.objects.create(username='boss', email='b@example.com', password=make_password('pw123'))
+        Admin.objects.create(user_id=self.admin, admin_level='moderator')
+        game = Game.objects.create(title='Hades', platform='PC', release_year=2020)
+        self.question = Question.objects.create(author_id=self.asker, game_id=game, title='Bow?',
+                                                body='Where?', status='open')
+        self.answer1 = Answer.objects.create(question_id=self.question, author_id=self.helper, body='Armory')
+        self.answer2 = Answer.objects.create(question_id=self.question, author_id=self.other, body='Shop')
+        self.url = reverse('question_detail', args=[self.question.pk])
+
+    def login(self, username):
+        self.client.post(reverse('login'), {'username': username, 'password': 'pw123'})
+
+    def accept(self, answer):
+        return self.client.post(self.url, {'action': 'accept_answer', 'answer_id': answer.pk})
+
+    def vote(self, value, answer=None):
+        data = {'action': 'vote', 'value': value}
+        if answer:
+            data['answer_id'] = answer.pk
+        return self.client.post(self.url, data)
+
+    def refresh(self):
+        for obj in (self.question, self.answer1, self.answer2):
+            obj.refresh_from_db()
+
+    # accepting answers
+
+    def test_asker_accepts_answer_and_question_is_solved(self):
+        self.login('asker')
+        self.accept(self.answer1)
+        self.refresh()
+        self.assertTrue(self.answer1.is_accepted)
+        self.assertEqual(self.question.status, 'solved')
+
+    def test_accepting_another_answer_switches_it(self):
+        self.login('asker')
+        self.accept(self.answer1)
+        self.accept(self.answer2)
+        self.refresh()
+        self.assertFalse(self.answer1.is_accepted)
+        self.assertTrue(self.answer2.is_accepted)
+
+    def test_unaccept_reopens_question(self):
+        self.login('asker')
+        self.accept(self.answer1)
+        self.accept(self.answer1)
+        self.refresh()
+        self.assertFalse(self.answer1.is_accepted)
+        self.assertEqual(self.question.status, 'open')
+
+    def test_admin_can_accept(self):
+        self.login('boss')
+        self.accept(self.answer2)
+        self.refresh()
+        self.assertTrue(self.answer2.is_accepted)
+
+    def test_other_users_cannot_accept(self):
+        self.login('other')
+        self.accept(self.answer1)
+        self.refresh()
+        self.assertFalse(self.answer1.is_accepted)
+        self.assertEqual(self.question.status, 'open')
+
+    def test_accepted_answer_is_listed_first(self):
+        self.login('asker')
+        self.accept(self.answer2)
+        answers = self.client.get(self.url).context['answers']
+        self.assertEqual(answers[0].pk, self.answer2.pk)
+
+    def test_accept_button_only_shown_to_asker_and_admin(self):
+        self.login('other')
+        self.assertNotContains(self.client.get(self.url), 'Accept answer')
+        self.login('asker')
+        self.assertContains(self.client.get(self.url), 'Accept answer')
+
+    # likes / dislikes
+
+    def test_like_question_and_answer(self):
+        self.login('other')
+        self.vote('like')
+        self.vote('like', self.answer1)
+        self.refresh()
+        self.assertEqual(self.question.likes, 1)
+        self.assertEqual(self.answer1.likes, 1)
+
+    def test_voting_twice_the_same_way_undoes_it(self):
+        self.login('other')
+        self.vote('like')
+        self.vote('like')
+        self.refresh()
+        self.assertEqual(self.question.likes, 0)
+
+    def test_switching_vote_moves_the_count(self):
+        self.login('other')
+        self.vote('like', self.answer1)
+        self.vote('dislike', self.answer1)
+        self.refresh()
+        self.assertEqual((self.answer1.likes, self.answer1.dislikes), (0, 1))
+
+    def test_cannot_vote_on_own_post(self):
+        self.login('asker')
+        self.vote('like')
+        self.refresh()
+        self.assertEqual(self.question.likes, 0)
+
+    def test_vote_requires_login(self):
+        self.vote('like')
+        self.refresh()
+        self.assertEqual(self.question.likes, 0)
+
+    def test_invalid_vote_value_ignored(self):
+        self.login('other')
+        self.vote('superlike')
+        self.refresh()
+        self.assertEqual((self.question.likes, self.question.dislikes), (0, 0))
+
+    def test_page_shows_liked_state(self):
+        self.login('other')
+        self.vote('like')
+        self.assertContains(self.client.get(self.url), 'Liked')
