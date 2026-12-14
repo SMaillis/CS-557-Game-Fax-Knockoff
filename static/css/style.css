@@ -1,5 +1,75 @@
-/* Place holder for now, eventually replace with actual style.css for the site */
-#gameRequestRedirectButton {
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f0f0f0;
+    color: #333333;
+    margin: 0;
+}
+
+/* Navigation Bar */
+nav {
+    background-color: #222222;
+    color: #ffffff;
+    padding: 15px;
+}
+
+nav a {
+    color: #ffffff;
     text-decoration: none;
-    color: black;
+    margin: 20px;
+}
+
+nav a:hover {
+    text-decoration: underline;
+}
+
+h1, h2, h3 {
+    color:#222222
+}
+
+a {
+    color: #0056b3;
+}
+
+p {
+    line-height: 1.6;
+}
+
+li {
+    margin-bottom: 10px;
+}
+
+/* Forms */
+input, select, textarea {
+    padding: 10px;
+    margin: 5px 0;
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+    width: 100%;
+    font-family: Arial, sans-serif;
+    box-sizing: border-box;
+}
+
+button {
+    background-color: #0056b3;
+    color: #ffffff;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #004494;
+}
+
+/* Answers and guides */
+.answer, .guide {
+    border: 1px solid #cccccc;
+    border-radius: 4px;
+    padding: 15px;
+    margin-bottom: 10px 0;
+}
+
+.messages {
+    padding: 15px 40px
 }
